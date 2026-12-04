@@ -1,0 +1,104 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 220 14% 97%;
+    --foreground: 222 18% 10%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 18% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 18% 10%;
+    --primary: 222 18% 11%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 14% 94%;
+    --secondary-foreground: 222 18% 14%;
+    --muted: 220 14% 94%;
+    --muted-foreground: 220 9% 44%;
+    --accent: 220 14% 93%;
+    --accent-foreground: 222 18% 11%;
+    --destructive: 0 72% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 13% 88%;
+    --input: 220 13% 84%;
+    --ring: 221 83% 53%;
+    --today: 7 76% 52%;
+    --radius: 0.5rem;
+  }
+  .dark {
+    --background: 224 14% 7%;
+    --foreground: 210 16% 95%;
+    --card: 224 12% 10%;
+    --card-foreground: 210 16% 95%;
+    --popover: 224 12% 11%;
+    --popover-foreground: 210 16% 95%;
+    --primary: 210 16% 96%;
+    --primary-foreground: 224 14% 9%;
+    --secondary: 222 12% 16%;
+    --secondary-foreground: 210 16% 94%;
+    --muted: 222 12% 15%;
+    --muted-foreground: 218 10% 62%;
+    --accent: 222 12% 17%;
+    --accent-foreground: 210 16% 96%;
+    --destructive: 0 68% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 222 11% 20%;
+    --input: 222 11% 23%;
+    --ring: 217 91% 62%;
+    --today: 8 82% 60%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    caret-color: hsl(var(--ring));
+  }
+  ::selection {
+    background-color: hsl(var(--ring) / 0.16);
+    color: hsl(var(--foreground));
+  }
+}
+
+/* Modal scroll containment and backdrop styling (Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background-color: hsl(222 25% 8% / 0.5);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Post-interaction form field validity indication */
+input:user-invalid,
+textarea:user-invalid {
+  border-color: hsl(var(--destructive));
+}
+
+/* Native <details> accordion progressive enhancement (Modern Web Guidance) */
+details.agenda-group::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+details.agenda-group:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  details.agenda-group::details-content {
+    transition: block-size, content-visibility, display;
+    transition-duration: 0.2s;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+}
+
