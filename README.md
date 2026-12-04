@@ -78,7 +78,7 @@ Open [http://localhost:3000](http://localhost:3000) and sign in with `student@mi
 | Styling & UI | Tailwind CSS + shadcn/ui primitives + native HTML `<dialog>` & `<details>` |
 | Testing | Vitest (`vitest`) |
 
-Only two packages were added beyond the Next.js + Supabase starter template (`zod` for runtime request/query validation and `vitest` for unit testing) to keep the dependency footprint lean.
+Only two npm packages were added beyond the Next.js + Supabase starter template (`zod` for runtime request/query validation and `vitest` for unit testing). The only database extension is `pg_trgm`, enabled in migration 3 for admin search indexes.
 
 ---
 
@@ -200,7 +200,8 @@ supabase/
 ├── config.jsonc                              # Local Supabase CLI config
 ├── migrations/
 │   ├── 202612040001_roles_and_rbac.sql       # app_role enum, user_roles, trigger, is_admin(), RLS
-│   └── 202612040002_consultations.sql        # consultation_status, consultations, constraints, indexes, RLS
+│   ├── 202612040002_consultations.sql        # consultation_status, consultations, constraints, indexes, RLS
+│   └── 202612040003_scalability.sql          # pg_trgm indexes for admin search, RLS initplan
 └── seed.sql                                  # Demo users + sample consultations
 types/
 ├── database.types.ts                         # Generated from local PostgreSQL schema via Supabase CLI
@@ -262,6 +263,11 @@ Migrations live in `supabase/migrations/` and run automatically on `npx supabase
   - Students can `SELECT`, `INSERT`, and `UPDATE` strictly their own rows (`auth.uid() = student_id`).
   - Admins have a dedicated `SELECT` policy (`public.is_admin()`) across all rows, with **no** `UPDATE` policy on other students' rows; read-only Admin access is enforced at the database layer as well as in the API.
 
+### 3. `202612040003_scalability.sql`
+
+- **Admin search indexes**: enables `pg_trgm` and adds GIN trigram indexes on `first_name`, `last_name`, and `reason`. The admin `%search%` uses `ILIKE` across those columns, so the indexes keep it index-backed as the table grows.
+- **RLS initplan**: recreates the consultations `SELECT` policy with `(select public.is_admin())`. Postgres evaluates the admin check once per query as an InitPlan instead of once per row.
+
 ---
 
 ## Key Design Decisions, Justifications & Assumptions
@@ -315,6 +321,9 @@ The main trade-offs I accepted:
 - **Indexed Calendar month-range queries**: Switching months in Calendar view requests only the visible month grid (`GET /api/consultations?from=...&to=...`). The query stays on the composite `(student_id, scheduled_at)` index and does not load the student's entire history.
 - **Zero-row status counts**: Dashboard status badges (`All`, `Scheduled`, `Completed`, `Cancelled`) are computed via parallel `HEAD` index-only count queries (`head: true, count: 'exact'`), avoiding row-payload transfers.
 - **Server-side pagination & filtering**: Both Student List view and Admin view paginate, filter, sort, and search in PostgreSQL.
+- **Trigram-backed admin search**: `pg_trgm` GIN indexes on `first_name`, `last_name`, and `reason` keep the admin `%search%` query index-backed as the table grows.
+- **RLS admin check as an InitPlan**: the admin branch is wrapped in `(select public.is_admin())`, so Postgres evaluates it once per query instead of once per row.
+- **Per-request auth cache**: `getAuthContext` is wrapped in React `cache()`, so the protected layout and page share one `getUser()` and role lookup per request.
 - **Compact agenda layout**: Busy days or months in the Calendar side agenda group consultations into collapsible native `<details>` sections (keeping `Scheduled` expanded first and `Cancelled` collapsed) inside a scroll-bounded container.
 
 ---

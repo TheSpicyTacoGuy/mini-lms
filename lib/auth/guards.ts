@@ -1,4 +1,5 @@
 import { type User } from "@supabase/supabase-js";
+import { cache } from "react";
 import { jsonError } from "@/lib/api/responses";
 import { createClient } from "@/lib/supabase/server";
 import { type AppRole } from "@/types/consultations";
@@ -11,7 +12,7 @@ export interface AuthContext {
   role: AppRole;
 }
 
-export async function getAuthContext(): Promise<AuthContext | null> {
+async function getAuthContextUncached(): Promise<AuthContext | null> {
   const supabase = await createClient();
   // getUser() verifies the JWT with Supabase Auth; getSession() only reads the
   // cookie and must not be trusted for server-side authorisation.
@@ -35,6 +36,10 @@ export async function getAuthContext(): Promise<AuthContext | null> {
 
   return { supabase, user, role };
 }
+
+// cache() dedupes calls within the same request, so the protected layout and page
+// share one getUser() and role lookup instead of hitting Supabase twice.
+export const getAuthContext = cache(getAuthContextUncached);
 
 export async function requireUser(): Promise<
   { auth: AuthContext } | { errorResponse: ReturnType<typeof jsonError> }
