@@ -478,7 +478,10 @@ export function StudentDashboardClient({
       ) : (
         <>
           <div
-            className="overflow-hidden rounded-xl border bg-card divide-y"
+            className={cn(
+              "divide-y overflow-hidden rounded-xl border bg-card transition-opacity",
+              isLoading && "opacity-70",
+            )}
             aria-busy={isLoading}
           >
             {data.items.map((consultation) => (

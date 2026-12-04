@@ -229,7 +229,12 @@ export function AdminConsultationsClient({
         </div>
       ) : (
         <>
-          <div className="hidden overflow-hidden rounded-xl border bg-card md:block">
+          <div
+            className={cn(
+              "hidden overflow-hidden rounded-xl border bg-card transition-opacity md:block",
+              isLoading && "opacity-70",
+            )}
+          >
             <table className="w-full border-collapse text-left text-sm">
               <thead className="border-b bg-muted/40 text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 <tr>
@@ -263,7 +268,10 @@ export function AdminConsultationsClient({
           </div>
 
           <div
-            className="overflow-hidden rounded-xl border bg-card divide-y md:hidden"
+            className={cn(
+              "divide-y overflow-hidden rounded-xl border bg-card transition-opacity md:hidden",
+              isLoading && "opacity-70",
+            )}
             aria-busy={isLoading}
           >
             {data.items.map((item) => (
