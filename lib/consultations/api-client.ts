@@ -41,6 +41,12 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     | null;
 
   if (!response.ok) {
+    if (response.status === 401 && typeof window !== "undefined") {
+      // A refetch after the session expires should return to login, not leave
+      // the page showing a stale unauthorised error.
+      window.location.replace("/auth/login");
+    }
+
     const err = payload?.error;
     throw new ApiClientError(
       response.status,

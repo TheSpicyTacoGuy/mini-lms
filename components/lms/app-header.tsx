@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, Laptop, LogOut, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
-import { createClient } from "@/lib/supabase/client";
 import { type AppRole } from "@/types/consultations";
 import {
   DropdownMenu,
@@ -35,13 +34,18 @@ function getInitials(email: string | null): string {
 
 export function AppHeader({ email, role }: AppHeaderProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { theme, setTheme } = useTheme();
   const initials = getInitials(email);
 
   const handleSignOut = async () => {
-    const supabase = createClient();
-    await supabase.auth.signOut({ scope: "local" });
-    window.location.assign("/auth/login");
+    // Let the server revoke the session and clear the auth cookies before the
+    // client navigates; a browser signOut can be aborted by the navigation.
+    try {
+      await fetch("/auth/signout", { method: "POST" });
+    } finally {
+      router.replace("/auth/login");
+    }
   };
 
   const tabClass = (active: boolean) =>

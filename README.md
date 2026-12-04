@@ -171,7 +171,7 @@ where user_id = '<auth-user-uuid>';
 app/
 ├── page.tsx                                  # Auth-aware redirect (/dashboard or /auth/login)
 ├── layout.tsx                                # Inter font, metadata, theme provider
-├── auth/                                     # Login, sign-up, forgot/update password, OTP confirm
+├── auth/                                     # Login, sign-up, forgot/update password, OTP confirm, sign-out route
 ├── (protected)/
 │   ├── layout.tsx                            # Server auth guard + AppHeader shell
 │   ├── dashboard/page.tsx                    # Student dashboard (SSR initial month load)
@@ -318,6 +318,7 @@ The main trade-offs I accepted:
 - **No sensitive response caching**: All authenticated API responses emit `Cache-Control: no-store, max-age=0`, and `proxy.ts` forwards Supabase session cache headers without redirecting `/api/**` routes to HTML login pages.
 - **Safe search & `.ics` escaping**: Admin PostgREST `.or()` search strips filter delimiters (`(),`) and escapes SQL wildcards (`%`, `_`, `\`). The `.ics` generator escapes RFC 5545 delimiters and neutralises `\r`/`\n` to prevent iCalendar property injection.
 - **HTTP security headers & redirect hygiene**: `next.config.ts` sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, and `Permissions-Policy`. `/auth/confirm` validates `next` against protocol-relative (`//`) and backslash (`\`) open redirects.
+- **Server-side sign-out**: the header posts to `/auth/signout`, so the server revokes the session and clears the auth cookies before the client navigates. This avoids a page load aborting the logout request.
 
 ### Scalability
 
@@ -361,6 +362,8 @@ npm run benchmark   # 100k-row scalability check (requires the local Supabase st
 ```
 
 The benchmark runs inside a transaction and rolls back, so it does not change your data.
+
+A manual browser pass covered the full student flow (book, complete, incomplete, reschedule, cancel), the admin read-only view, and sign-out. It caught one edge case: the original client-side sign-out was aborted by the page navigation, so sign-out now runs through the server route first.
 
 Unit tests cover:
 - Zod validation schemas (trimming, length bounds, future-date enforcement, pagination, and `from`/`to` range validation)

@@ -156,6 +156,7 @@ export function AdminConsultationsClient({
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Search student or reason..."
+                maxLength={100}
                 className="h-9 bg-card pl-9 pr-8 text-sm"
               />
               {searchInput ? (
