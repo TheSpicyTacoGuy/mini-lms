@@ -28,7 +28,7 @@ Open [http://localhost:3000](http://localhost:3000) and sign in with `student@mi
 3. Sign out and sign in as the admin. Open **All consultations**; the view is read-only by design.
 4. As the student, open `/admin` directly or call `GET /api/admin/consultations`. Both are blocked (redirect and `403`).
 
-> **No Docker?** Use a hosted Supabase project: run `npx supabase link --project-ref <ref>` and `npx supabase db push`, then set the same two environment variables. The demo seed data is local-only. Sign up and use the admin-promotion SQL below.
+> **No Docker?** Use a hosted Supabase project: run `npx supabase link --project-ref <ref>` and `npx supabase db push`, then set the same two environment variables. The demo seed data is local-only. In the hosted project's Auth settings, turn off email confirmation for this demo, then sign up and use the admin-promotion SQL below.
 
 ---
 
