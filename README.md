@@ -324,6 +324,8 @@ The main trade-offs I accepted:
 - **HTTP security headers & redirect hygiene**: `next.config.ts` sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, and `Permissions-Policy`. `/auth/confirm` validates `next` against protocol-relative (`//`) and backslash (`\`) open redirects.
 - **Server-side sign-out**: the header posts to `/auth/signout`, so the server revokes the session and clears the auth cookies before the client navigates. This avoids a page load aborting the logout request.
 - **Opt-in password reveal**: the sign-in, sign-up, and reset-password fields use a show/hide toggle. It only flips the input's `type` between `password` and `text` in the browser. No value is transmitted, logged, or stored differently, and the field is masked by default, so revealing a password stays the user's deliberate choice (mainly for shared or shoulder-surfing risk).
+- **Password storage**: no password ever reaches the Next.js app. Sign-up, sign-in, and reset call Supabase Auth directly from the client, and Supabase stores only a bcrypt hash (`$2a$10$`) in `auth.users.encrypted_password`. Plaintext is never stored, logged, or returned by any endpoint. The demo seed hashes use the same cost, so local data matches production hashing.
+- **Known limitation, session cookies are not `HttpOnly`**: `@supabase/ssr` sets the auth cookie so the browser client can refresh the session, which is its documented default and the behaviour of the Vercel template. The trade-off is that an XSS bug could read the token. Mitigations in place: React escaping on all rendered user content, no `dangerouslySetInnerHTML`, no third-party scripts, and `nosniff`/`DENY` headers. A stricter design (server-only auth routes with `HttpOnly` cookies plus a nonce-based CSP) is listed under Future Improvements.
 
 ### Scalability
 
@@ -393,4 +395,6 @@ If time permitted in a production rollout, the next logical extensions would be:
 2. **Tutor assignment & availability slots**: Introduce a `'tutor'` role, tutor availability windows, and a PostgreSQL exclusion constraint to prevent double-booking overlapping slots.
 3. **Calendar subscription feeds & notifications**: Token-scoped read-only iCal subscription URLs (`webcal://`) plus email/webhook notifications on booking, reschedule, and cancellation.
 4. **Rate limiting & end-to-end CI**: Edge/middleware rate limiting on auth and write APIs, plus automated Playwright E2E and `pgTAP` RLS test suites in GitHub Actions.
+5. **Server-held session cookies**: move sign-in and refresh into Route Handlers so the auth cookie can be `HttpOnly`, and add a nonce-based Content Security Policy. This is the main hardening step beyond the `@supabase/ssr` default.
+6. **Leaked-password screening**: enable Supabase's HaveIBeenPwned check so breached passwords are rejected at sign-up, which matters more than composition rules for real-world strength.
 
