@@ -266,7 +266,7 @@ Migrations live in `supabase/migrations/` and run automatically on `npx supabase
 ### 3. `202612040003_scalability.sql`
 
 - **Admin search indexes**: enables `pg_trgm` and adds GIN trigram indexes on `first_name`, `last_name`, and `reason`. The admin `%search%` uses `ILIKE` across those columns, so the indexes keep it index-backed as the table grows.
-- **RLS initplan**: recreates the consultations `SELECT` policy with `(select public.is_admin())`. Postgres evaluates the admin check once per query as an InitPlan instead of once per row.
+- **RLS initplan**: recreates the consultations `SELECT` policy with `(select public.is_admin())`. Postgres evaluates the admin check once per query as an InitPlan.
 
 ---
 
@@ -322,9 +322,24 @@ The main trade-offs I accepted:
 - **Zero-row status counts**: Dashboard status badges (`All`, `Scheduled`, `Completed`, `Cancelled`) are computed via parallel `HEAD` index-only count queries (`head: true, count: 'exact'`), avoiding row-payload transfers.
 - **Server-side pagination & filtering**: Both Student List view and Admin view paginate, filter, sort, and search in PostgreSQL.
 - **Trigram-backed admin search**: `pg_trgm` GIN indexes on `first_name`, `last_name`, and `reason` keep the admin `%search%` query index-backed as the table grows.
-- **RLS admin check as an InitPlan**: the admin branch is wrapped in `(select public.is_admin())`, so Postgres evaluates it once per query instead of once per row.
+- **RLS admin check as an InitPlan**: the admin branch is wrapped in `(select public.is_admin())`, so Postgres evaluates it once per query.
 - **Per-request auth cache**: `getAuthContext` is wrapped in React `cache()`, so the protected layout and page share one `getUser()` and role lookup per request.
 - **Compact agenda layout**: Busy days or months in the Calendar side agenda group consultations into collapsible native `<details>` sections (keeping `Scheduled` expanded first and `Cancelled` collapsed) inside a scroll-bounded container.
+
+### Scalability check
+
+A rolled-back benchmark on the local stack with 100,000 synthetic consultations:
+
+| Query | Result |
+| --- | --- |
+| Admin substring search (`%99999%`) | 2.95 ms with the trigram indexes; 141.8 ms with a forced sequential scan |
+| Exact `count(*)` | 10.1 ms |
+| List page at offset 50,000 | 7.5 ms |
+| Admin RLS `count(*)` | 11.5 ms, with `InitPlan` nodes for `auth.uid()` and `is_admin()` |
+
+The insert of 100,000 rows, including maintenance of the three GIN indexes, took 3.16 s. These are local, relative numbers from one machine. Treat the ratios as indicative. The search result is the important one: the planner uses a `BitmapOr` over the three trigram indexes. A sequential scan took 141.8 ms.
+
+The next bottlenecks at larger sizes are exact `count(*)` and offset pagination. Both grow with table size. Keyset pagination and an approximate count would be the next changes.
 
 ---
 
