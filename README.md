@@ -291,7 +291,8 @@ Migrations live in `supabase/migrations/` and run automatically on `npx supabase
 5. **Admins can also test student booking flows**
    - An Admin user can switch between **My schedule** (`/dashboard`) and **All consultations** (`/admin`), while RLS still prevents Admins from modifying any other student's consultation rows.
 6. **Password policy stated, not scored**
-   - Supabase Auth is the authority (`auth.minimum_password_length: 6` in `supabase/config.jsonc`). The client mirrors that number in `lib/auth/password-policy.ts`, so the rule appears as inline help instead of failing after submit.
+   - Supabase Auth is the authority (`auth.minimum_password_length: 8` in `supabase/config.jsonc`). The client mirrors that number in `lib/auth/password-policy.ts`, so the rule appears as inline help instead of failing after submit.
+   - 8 is the NIST SP 800-63B floor for subscriber-chosen passwords. The rule is length-only, with no composition requirements.
    - There is deliberately no strength meter. Length is the requirement, and a colour score would push users toward symbol-heavy passwords that are harder to remember and no stronger in practice.
 
 ---
