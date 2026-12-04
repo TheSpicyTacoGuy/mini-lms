@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { PASSWORD_MIN_LENGTH } from "@/lib/auth/password-policy";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +21,9 @@ export function SignUpForm({
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
+
+  const passwordsDiffer =
+    repeatPassword.length > 0 && password !== repeatPassword;
 
   const handleSignUp = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -87,12 +91,16 @@ export function SignUpForm({
           <PasswordInput
             id="password"
             autoComplete="new-password"
-            minLength={6}
+            minLength={PASSWORD_MIN_LENGTH}
             required
+            aria-describedby="password-hint"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className="h-11 bg-card"
           />
+          <p id="password-hint" className="text-xs text-muted-foreground">
+            Use at least {PASSWORD_MIN_LENGTH} characters.
+          </p>
         </div>
 
         <div className="space-y-1.5">
@@ -100,12 +108,21 @@ export function SignUpForm({
           <PasswordInput
             id="repeat-password"
             autoComplete="new-password"
-            minLength={6}
+            minLength={PASSWORD_MIN_LENGTH}
             required
+            aria-invalid={passwordsDiffer || undefined}
+            aria-describedby={
+              passwordsDiffer ? "repeat-password-error" : undefined
+            }
             value={repeatPassword}
             onChange={(e) => setRepeatPassword(e.target.value)}
             className="h-11 bg-card"
           />
+          {passwordsDiffer ? (
+            <p id="repeat-password-error" className="text-xs text-destructive">
+              Passwords do not match.
+            </p>
+          ) : null}
         </div>
 
         {error ? (

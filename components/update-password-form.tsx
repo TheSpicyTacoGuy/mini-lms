@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { PASSWORD_MIN_LENGTH } from "@/lib/auth/password-policy";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -53,12 +54,16 @@ export function UpdatePasswordForm({
           <PasswordInput
             id="password"
             autoComplete="new-password"
-            minLength={6}
+            minLength={PASSWORD_MIN_LENGTH}
             required
+            aria-describedby="password-hint"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className="h-11 bg-card"
           />
+          <p id="password-hint" className="text-xs text-muted-foreground">
+            Use at least {PASSWORD_MIN_LENGTH} characters.
+          </p>
         </div>
 
         {error ? (

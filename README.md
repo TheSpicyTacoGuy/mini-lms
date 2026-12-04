@@ -290,6 +290,9 @@ Migrations live in `supabase/migrations/` and run automatically on `npx supabase
    - Each `.ics` export assumes a default 30-minute consultation duration so events import cleanly into external calendar apps without adding extra columns to the booking form.
 5. **Admins can also test student booking flows**
    - An Admin user can switch between **My schedule** (`/dashboard`) and **All consultations** (`/admin`), while RLS still prevents Admins from modifying any other student's consultation rows.
+6. **Password policy stated, not scored**
+   - Supabase Auth is the authority (`auth.minimum_password_length: 6` in `supabase/config.jsonc`). The client mirrors that number in `lib/auth/password-policy.ts`, so the rule appears as inline help instead of failing after submit.
+   - There is deliberately no strength meter. Length is the requirement, and a colour score would push users toward symbol-heavy passwords that are harder to remember and no stronger in practice.
 
 ---
 
