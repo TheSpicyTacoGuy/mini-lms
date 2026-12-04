@@ -206,6 +206,9 @@ supabase/
 types/
 ├── database.types.ts                         # Generated from local PostgreSQL schema via Supabase CLI
 └── consultations.ts                          # Shared API & UI TypeScript contracts
+scripts/
+├── benchmark.sql                             # 100k-row scalability benchmark (rolled back)
+└── benchmark.mjs                             # Docker wrapper for `npm run benchmark`
 ```
 
 ---
@@ -332,14 +335,16 @@ A rolled-back benchmark on the local stack with 100,000 synthetic consultations:
 
 | Query | Result |
 | --- | --- |
-| Admin substring search (`%99999%`) | 2.95 ms with the trigram indexes; 141.8 ms with a forced sequential scan |
-| Exact `count(*)` | 10.1 ms |
-| List page at offset 50,000 | 7.5 ms |
-| Admin RLS `count(*)` | 11.5 ms, with `InitPlan` nodes for `auth.uid()` and `is_admin()` |
+| Admin substring search (`%99999%`) | About 3 ms with the trigram indexes; about 145 ms with a forced sequential scan |
+| Exact `count(*)` | About 11 ms |
+| List page at offset 50,000 | About 8 ms |
+| Admin RLS `count(*)` | About 12 ms, with `InitPlan` nodes for `auth.uid()` and `is_admin()` |
 
-The insert of 100,000 rows, including maintenance of the three GIN indexes, took 3.16 s. These are local, relative numbers from one machine. Treat the ratios as indicative. The search result is the important one: the planner uses a `BitmapOr` over the three trigram indexes. A sequential scan took 141.8 ms.
+The insert of 100,000 rows, including maintenance of the three GIN indexes, took about 3.2 s. These are local, relative numbers from one machine. Treat the ratios as indicative. The search result is the important one: the planner uses a `BitmapOr` over the three trigram indexes. A sequential scan took about 145 ms.
 
 The next bottlenecks at larger sizes are exact `count(*)` and offset pagination. Both grow with table size. Keyset pagination and an approximate count would be the next changes.
+
+Run `npm run benchmark` to reproduce this. The script uses the local Supabase container and rolls back, so your data is unchanged.
 
 ---
 
@@ -352,7 +357,10 @@ npm run typecheck   # TypeScript strict check
 npm run lint        # ESLint
 npm test            # Vitest unit tests (26 tests across 7 files)
 npm run build       # Production Next.js build
+npm run benchmark   # 100k-row scalability check (requires the local Supabase stack)
 ```
+
+The benchmark runs inside a transaction and rolls back, so it does not change your data.
 
 Unit tests cover:
 - Zod validation schemas (trimming, length bounds, future-date enforcement, pagination, and `from`/`to` range validation)
