@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/ui/password-input";
 
 export function SignUpForm({
   className,
@@ -83,9 +84,8 @@ export function SignUpForm({
 
         <div className="space-y-1.5">
           <Label htmlFor="password">Password</Label>
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             autoComplete="new-password"
             minLength={6}
             required
@@ -97,9 +97,8 @@ export function SignUpForm({
 
         <div className="space-y-1.5">
           <Label htmlFor="repeat-password">Confirm password</Label>
-          <Input
+          <PasswordInput
             id="repeat-password"
-            type="password"
             autoComplete="new-password"
             minLength={6}
             required

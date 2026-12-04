@@ -319,6 +319,7 @@ The main trade-offs I accepted:
 - **Safe search & `.ics` escaping**: Admin PostgREST `.or()` search splits full-name queries into up to 4 whitespace-separated tokens, strips filter delimiters (`(),`), and escapes SQL and PostgREST wildcards (`%`, `_`, `\`, `*`). The `.ics` generator escapes RFC 5545 delimiters and neutralises `\r`/`\n` to prevent iCalendar property injection.
 - **HTTP security headers & redirect hygiene**: `next.config.ts` sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, and `Permissions-Policy`. `/auth/confirm` validates `next` against protocol-relative (`//`) and backslash (`\`) open redirects.
 - **Server-side sign-out**: the header posts to `/auth/signout`, so the server revokes the session and clears the auth cookies before the client navigates. This avoids a page load aborting the logout request.
+- **Opt-in password reveal**: the sign-in, sign-up, and reset-password fields use a show/hide toggle. It only flips the input's `type` between `password` and `text` in the browser. No value is transmitted, logged, or stored differently, and the field is masked by default, so revealing a password stays the user's deliberate choice (mainly for shared or shoulder-surfing risk).
 
 ### Scalability
 
