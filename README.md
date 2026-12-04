@@ -25,7 +25,7 @@ Open [http://localhost:3000](http://localhost:3000) and sign in with `student@mi
 
 1. As the student, book a consultation, mark it complete, then incomplete, reschedule it, and cancel it.
 2. Switch to the **List** view to see the status filters and sorting.
-3. Sign out and sign in as the admin. Open **All consultations**; the view is read-only by design.
+3. Sign out and sign in as the admin. You land straight on **All consultations**, which is read-only by design, and can switch to **My schedule** in the header.
 4. As the student, open `/admin` directly or call `GET /api/admin/consultations`. Both are blocked (redirect and `403`).
 
 > **No Docker?** Use a hosted Supabase project: run `npx supabase link --project-ref <ref>` and `npx supabase db push`, then set the same two environment variables. The demo seed data is local-only. In the hosted project's Auth settings, turn off email confirmation for this demo, then sign up and use the admin-promotion SQL below.
@@ -59,7 +59,7 @@ Open [http://localhost:3000](http://localhost:3000) and sign in with `student@mi
   - **List View**: Full paginated chronological list with status filters (`All`, `Scheduled`, `Completed`, `Cancelled`) and sorting (`Newest first` / `Earliest first`).
   - **Consultation Booking**: Book a consultation with First Name, Last Name, Reason, and local Date/Time (validated for future dates and stored in UTC).
   - **Consultation Management**: Mark individual consultations complete/incomplete, reschedule upcoming consultations, and cancel upcoming consultations (with confirmation).
-  - **Calendar Export (`.ics`)**: Download an RFC 5545 `.ics` file for all upcoming scheduled consultations or any individual session to import into Google Calendar, Apple Calendar, or Outlook.
+  - **Calendar Export (`.ics`)**: Download an RFC 5545 `.ics` file for all scheduled consultations or any individual session to import into Google Calendar, Apple Calendar, or Outlook.
 - **Admin View (`/admin`)**:
   - Read-only, system-wide directory of all consultations across all students.
   - Server-side search (by student name or reason), status filtering, sorting, and pagination.
@@ -132,7 +132,7 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<your-local-publishable-key>
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Unauthenticated visitors are redirected straight to `/auth/login`; signed-in users go straight to `/dashboard`.
+Open [http://localhost:3000](http://localhost:3000). Unauthenticated visitors are redirected straight to `/auth/login`; signed-in students go to `/dashboard` and admins go to `/admin`.
 
 ### Special Notes on Local Auth
 
@@ -169,7 +169,7 @@ where user_id = '<auth-user-uuid>';
 
 ```text
 app/
-├── page.tsx                                  # Auth-aware redirect (/dashboard or /auth/login)
+├── page.tsx                                  # Auth-aware redirect (/dashboard, /admin, or /auth/login)
 ├── layout.tsx                                # Inter font, metadata, theme provider
 ├── auth/                                     # Login, sign-up, forgot/update password, OTP confirm, sign-out route
 ├── (protected)/
@@ -240,7 +240,7 @@ Migrations live in `supabase/migrations/` and run automatically on `npx supabase
 - **`public.user_roles` table**: `user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE`, `role public.app_role NOT NULL DEFAULT 'student'`, `created_at`, `updated_at`.
 - **`public.handle_new_user()` trigger**: Runs `AFTER INSERT ON auth.users` (`SECURITY DEFINER`, `SET search_path = ''`) to insert a default `'student'` role row for every newly registered user.
 - **`public.is_admin()` helper**: `STABLE SECURITY DEFINER` function (`SET search_path = ''`) checking whether `auth.uid()` has `'admin'` in `public.user_roles`, preventing RLS self-recursion.
-- **Least-privilege grants + RLS**: `authenticated` users only have `SELECT` on `public.user_roles` (scoped to `auth.uid() = user_id` or `public.is_admin()`). `INSERT`, `UPDATE`, and `DELETE` are revoked from `anon` and `authenticated`, preventing role self-promotion even if a user calls the Supabase REST API directly.
+- **Least-privilege grants + RLS**: `authenticated` users only have `SELECT` on `public.user_roles`, scoped strictly to their own row (`user_id = (select auth.uid())`). `INSERT`, `UPDATE`, and `DELETE` are revoked from `anon` and `authenticated`, and `EXECUTE` on `public.is_admin()` is revoked from `public` and `anon`, preventing role self-promotion or unauthenticated probing even through direct PostgREST calls.
 
 ### 2. `202612040002_consultations.sql`
 
@@ -258,17 +258,17 @@ Migrations live in `supabase/migrations/` and run automatically on `npx supabase
 - **Integrity constraint (`consultations_status_timestamps_chk`)**: Enforces valid status/timestamp pairings directly in PostgreSQL (`scheduled` requires both timestamps null; `completed` requires `completed_at` non-null and `cancelled_at` null; `cancelled` requires `cancelled_at` non-null and `completed_at` null).
 - **Indexes**:
   - `idx_consultations_student_scheduled (student_id, scheduled_at DESC)` powers both student pagination and Calendar month-range queries (`from`/`to`).
-  - `idx_consultations_student_status (student_id, status)` powers zero-row `HEAD` status counts and filtered student lists.
   - `idx_consultations_scheduled_at (scheduled_at DESC)` powers Admin chronological listing.
   - `idx_consultations_status_scheduled (status, scheduled_at DESC)` powers Admin status-filtered lists.
 - **RLS policies & grants**:
   - `DELETE` is revoked from `authenticated` (cancellations are always soft-cancels).
-  - Students can `SELECT`, `INSERT`, and `UPDATE` strictly their own rows (`auth.uid() = student_id`).
-  - Admins have a dedicated `SELECT` policy (`public.is_admin()`) across all rows, with **no** `UPDATE` policy on other students' rows; read-only Admin access is enforced at the database layer as well as in the API.
+  - A combined `SELECT` policy lets students read their own rows (`student_id = (select auth.uid())`) and admins read every row (`public.is_admin()`).
+  - `INSERT` and `UPDATE` policies allow only `student_id = (select auth.uid())`, with **no** admin `UPDATE` policy on other students' rows; read-only Admin access is enforced at the database layer as well as in the API.
 
 ### 3. `202612040003_scalability.sql`
 
-- **Admin search indexes**: enables `pg_trgm` and adds GIN trigram indexes on `first_name`, `last_name`, and `reason`. The admin `%search%` uses `ILIKE` across those columns, so the indexes keep it index-backed as the table grows.
+- **Student status-count index**: adds `idx_consultations_student_status (student_id, status)` for the dashboard's parallel zero-row `HEAD` status counts and status-filtered student lists.
+- **Admin search indexes**: enables `pg_trgm` and adds GIN trigram indexes on `first_name`, `last_name`, and `reason`. The admin multi-token search uses `ILIKE '%token%'` across those columns, so the indexes keep it index-backed as the table grows.
 - **RLS initplan**: recreates the consultations `SELECT` policy with `(select public.is_admin())`. Postgres evaluates the admin check once per query as an InitPlan.
 
 ---
@@ -316,7 +316,7 @@ The main trade-offs I accepted:
 - **Anti-enumeration**: Accessing or mutating another user's consultation returns a uniform `404 Not Found` (identical to a non-existent UUID).
 - **CSRF protection on mutations**: `verifyMutatingOrigin` validates `Sec-Fetch-Site` and `Origin` against the request host on all `POST`/`PATCH` routes.
 - **No sensitive response caching**: All authenticated API responses emit `Cache-Control: no-store, max-age=0`, and `proxy.ts` forwards Supabase session cache headers without redirecting `/api/**` routes to HTML login pages.
-- **Safe search & `.ics` escaping**: Admin PostgREST `.or()` search strips filter delimiters (`(),`) and escapes SQL wildcards (`%`, `_`, `\`). The `.ics` generator escapes RFC 5545 delimiters and neutralises `\r`/`\n` to prevent iCalendar property injection.
+- **Safe search & `.ics` escaping**: Admin PostgREST `.or()` search splits full-name queries into up to 4 whitespace-separated tokens, strips filter delimiters (`(),`), and escapes SQL and PostgREST wildcards (`%`, `_`, `\`, `*`). The `.ics` generator escapes RFC 5545 delimiters and neutralises `\r`/`\n` to prevent iCalendar property injection.
 - **HTTP security headers & redirect hygiene**: `next.config.ts` sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, and `Permissions-Policy`. `/auth/confirm` validates `next` against protocol-relative (`//`) and backslash (`\`) open redirects.
 - **Server-side sign-out**: the header posts to `/auth/signout`, so the server revokes the session and clears the auth cookies before the client navigates. This avoids a page load aborting the logout request.
 
@@ -356,18 +356,22 @@ Run the full validation suite:
 ```bash
 npm run typecheck   # TypeScript strict check
 npm run lint        # ESLint
-npm test            # Vitest unit tests (26 tests across 7 files)
+npm test            # Vitest unit tests (30 tests across 8 files)
 npm run build       # Production Next.js build
 npm run benchmark   # 100k-row scalability check (requires the local Supabase stack)
 ```
 
 The benchmark runs inside a transaction and rolls back, so it does not change your data.
 
-A manual browser pass covered the full student flow (book, complete, incomplete, reschedule, cancel), the admin read-only view, and sign-out. It caught one edge case: the original client-side sign-out was aborted by the page navigation, so sign-out now runs through the server route first.
+A manual browser and API pass covered the full student flow (sign-up, book, complete, incomplete, reschedule, cancel), the admin read-only view, RBAC/RLS boundaries, and edge cases. It caught and fixed three real issues:
+- Client-side sign-out was aborted by navigation and left stale Next.js router cache; sign-out now runs through `/auth/signout` before a full navigation to `/auth/login`.
+- Requesting a page past the last row (including emptying Page 2 after cancelling its final item) caused PostgREST to return `PGRST103` (HTTP 416), surfacing as a 500 error; the service now returns a clean empty page and the UI steps back automatically.
+- Admin search matched `first_name`, `last_name`, and `reason` against the full string, so searching a full name like `"Maya Lin"` returned zero rows and `"*"` acted as a wildcard; search now tokenises whitespace and escapes `*`.
 
 Unit tests cover:
 - Zod validation schemas (trimming, length bounds, future-date enforcement, pagination, and `from`/`to` range validation)
 - Consultation state transition rules (`scheduled` / `completed` / `cancelled`)
+- Service search tokenisation, wildcard escaping, and out-of-range pagination (`PGRST103`) handling
 - Local ↔ UTC datetime formatters
 - Calendar grid generation and month-range UTC bounds
 - RFC 5545 `.ics` generation and CRLF injection escaping
