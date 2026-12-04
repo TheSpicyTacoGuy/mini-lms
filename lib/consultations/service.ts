@@ -43,12 +43,18 @@ function mapConsultationRow(row: ConsultationRow): ConsultationRecord {
   };
 }
 
-function sanitizePostgrestSearch(input: string): string {
-  // Strip PostgREST filter delimiters and escape SQL LIKE wildcards.
-  return input
-    .replace(/[(),]/g, " ")
-    .replace(/[\\%_]/g, "\\$&")
-    .trim();
+export function parsePostgrestSearchTokens(input: string): string[] {
+  // Strip PostgREST filter delimiters and escape SQL/PostgREST wildcards (* acts
+  // as % in PostgREST ilike filters). Splitting on whitespace lets full-name
+  // queries like "Maya Lin" match across first_name and last_name.
+  const cleaned = input.replace(/[(),]/g, " ").trim();
+  if (!cleaned) return [];
+
+  return cleaned
+    .split(/\s+/)
+    .slice(0, 4)
+    .map((token) => token.replace(/[\\%_*]/g, "\\$&"))
+    .filter((token) => token.length > 0);
 }
 
 export async function listStudentConsultations(
@@ -64,6 +70,7 @@ export async function listStudentConsultations(
     .select(CONSULTATION_COLUMNS, { count: "exact" })
     .eq("student_id", studentId)
     .order("scheduled_at", { ascending: query.sort === "asc" })
+    .order("id", { ascending: true })
     .range(from, to);
 
   if (query.status !== "all") {
@@ -98,8 +105,10 @@ export async function listStudentConsultations(
         .eq("status", "cancelled"),
     ]);
 
+  const isRangePastEnd = listResult.error?.code === "PGRST103";
+
   if (
-    listResult.error ||
+    (listResult.error && !isRangePastEnd) ||
     scheduledCount.error ||
     completedCount.error ||
     cancelledCount.error
@@ -122,12 +131,43 @@ export async function listStudentConsultations(
     cancelled,
   };
 
-  const total = listResult.count ?? 0;
+  let total = listResult.count ?? 0;
+  if (isRangePastEnd) {
+    // PostgREST returns PGRST103 (HTTP 416) when the requested page starts past
+    // the last row. Resolve the filtered total and return an empty page cleanly.
+    if (!query.from && !query.to) {
+      total = query.status === "all" ? counts.total : counts[query.status];
+    } else {
+      let countRequest = supabase
+        .from("consultations")
+        .select("id", { count: "exact", head: true })
+        .eq("student_id", studentId);
+      if (query.status !== "all") {
+        countRequest = countRequest.eq("status", query.status);
+      }
+      if (query.from) {
+        countRequest = countRequest.gte("scheduled_at", query.from);
+      }
+      if (query.to) {
+        countRequest = countRequest.lte("scheduled_at", query.to);
+      }
+      const fallbackCount = await countRequest;
+      if (fallbackCount.error) {
+        return {
+          ok: false,
+          status: 500,
+          code: "INTERNAL_ERROR",
+          message: "Unable to load consultations.",
+        };
+      }
+      total = fallbackCount.count ?? 0;
+    }
+  }
 
   return {
     ok: true,
     data: {
-      items: listResult.data.map(mapConsultationRow),
+      items: isRangePastEnd ? [] : (listResult.data ?? []).map(mapConsultationRow),
       pagination: {
         page: query.page,
         limit: query.limit,
@@ -145,26 +185,67 @@ export async function listAllConsultations(
 ): Promise<ServiceResult<PaginatedConsultationsResponse>> {
   const from = (query.page - 1) * query.limit;
   const to = from + query.limit - 1;
+  const searchTokens = parsePostgrestSearchTokens(query.search);
 
   let request = supabase
     .from("consultations")
     .select(CONSULTATION_COLUMNS, { count: "exact" })
     .order("scheduled_at", { ascending: query.sort === "asc" })
+    .order("id", { ascending: true })
     .range(from, to);
 
   if (query.status !== "all") {
     request = request.eq("status", query.status);
   }
 
-  const safeSearch = sanitizePostgrestSearch(query.search);
-  if (safeSearch.length > 0) {
-    const pattern = `%${safeSearch}%`;
+  for (const token of searchTokens) {
+    const pattern = `%${token}%`;
     request = request.or(
       `first_name.ilike.${pattern},last_name.ilike.${pattern},reason.ilike.${pattern}`,
     );
   }
 
   const { data, count, error } = await request;
+
+  if (error?.code === "PGRST103") {
+    // Out-of-range page: fetch only the filtered count and return an empty page
+    // rather than failing with a 500.
+    let countRequest = supabase
+      .from("consultations")
+      .select("id", { count: "exact", head: true });
+    if (query.status !== "all") {
+      countRequest = countRequest.eq("status", query.status);
+    }
+    for (const token of searchTokens) {
+      const pattern = `%${token}%`;
+      countRequest = countRequest.or(
+        `first_name.ilike.${pattern},last_name.ilike.${pattern},reason.ilike.${pattern}`,
+      );
+    }
+    const fallbackCount = await countRequest;
+    if (fallbackCount.error) {
+      return {
+        ok: false,
+        status: 500,
+        code: "INTERNAL_ERROR",
+        message: "Unable to load system consultations.",
+      };
+    }
+
+    const total = fallbackCount.count ?? 0;
+    return {
+      ok: true,
+      data: {
+        items: [],
+        pagination: {
+          page: query.page,
+          limit: query.limit,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / query.limit)),
+        },
+      },
+    };
+  }
 
   if (error) {
     return {
@@ -189,6 +270,16 @@ export async function listAllConsultations(
       },
     },
   };
+}
+
+export async function getStudentConsultationById(
+  supabase: SupabaseServerClient,
+  consultationId: string,
+  studentId: string,
+): Promise<ServiceResult<ConsultationRecord>> {
+  const existing = await getOwnedConsultation(supabase, consultationId, studentId);
+  if (!existing.ok) return existing;
+  return { ok: true, data: mapConsultationRow(existing.data) };
 }
 
 export async function createConsultation(

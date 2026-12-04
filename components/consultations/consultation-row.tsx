@@ -44,24 +44,37 @@ export function ConsultationRow({
           aria-hidden="true"
           className="flex w-12 shrink-0 flex-col items-center rounded-lg border bg-muted/40 py-1.5 text-center tabular-nums"
         >
-          <span className="text-[10px] font-semibold tracking-wider text-muted-foreground">
+          <span
+            suppressHydrationWarning
+            className="text-[10px] font-semibold tracking-wider text-muted-foreground"
+          >
             {stamp.month}
           </span>
-          <span className="text-lg font-semibold leading-tight text-foreground">
+          <span
+            suppressHydrationWarning
+            className="text-lg font-semibold leading-tight text-foreground"
+          >
             {stamp.day}
           </span>
-          <span className="text-[10px] text-muted-foreground">
+          <span
+            suppressHydrationWarning
+            className="text-[10px] text-muted-foreground"
+          >
             {stamp.weekday}
           </span>
         </div>
 
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold tabular-nums text-foreground">
+            <time
+              dateTime={consultation.scheduledAt}
+              suppressHydrationWarning
+              className="text-xs font-semibold tabular-nums text-foreground"
+            >
               {compact
                 ? formatShortTime(consultation.scheduledAt)
                 : formatConsultationDateTime(consultation.scheduledAt)}
-            </span>
+            </time>
             <StatusBadge status={consultation.status} />
           </div>
 

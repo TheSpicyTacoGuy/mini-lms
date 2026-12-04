@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowUpDown, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import {
   ApiClientError,
@@ -37,6 +37,7 @@ export function AdminConsultationsClient({
   const [page, setPage] = useState(initialData.pagination.page);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const requestSeqRef = useRef(0);
 
   const loadAdminList = async (next: {
     search: string;
@@ -44,23 +45,28 @@ export function AdminConsultationsClient({
     sort: SortOrder;
     page: number;
   }) => {
+    const seq = ++requestSeqRef.current;
     setIsLoading(true);
     setErrorMessage(null);
     try {
       const fresh = await fetchAdminConsultations(next);
+      if (seq !== requestSeqRef.current) return;
       setData(fresh);
       setActiveSearch(next.search);
       setStatusFilter(next.status);
       setSortOrder(next.sort);
       setPage(fresh.pagination.page);
     } catch (error) {
+      if (seq !== requestSeqRef.current) return;
       setErrorMessage(
         error instanceof ApiClientError
           ? error.message
           : "Unable to load system consultations.",
       );
     } finally {
-      setIsLoading(false);
+      if (seq === requestSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 
@@ -157,7 +163,7 @@ export function AdminConsultationsClient({
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Search student or reason..."
                 maxLength={100}
-                className="h-9 bg-card pl-9 pr-8 text-sm"
+                className="h-9 bg-card pl-9 pr-8 text-sm [&::-webkit-search-cancel-button]:hidden"
               />
               {searchInput ? (
                 <button
@@ -243,7 +249,9 @@ export function AdminConsultationsClient({
                       {item.reason}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 tabular-nums text-foreground">
-                      {formatConsultationDateTime(item.scheduledAt)}
+                      <time dateTime={item.scheduledAt} suppressHydrationWarning>
+                        {formatConsultationDateTime(item.scheduledAt)}
+                      </time>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5">
                       <StatusBadge status={item.status} />
@@ -270,7 +278,9 @@ export function AdminConsultationsClient({
                   {item.reason}
                 </p>
                 <p className="text-xs font-medium tabular-nums text-foreground">
-                  {formatConsultationDateTime(item.scheduledAt)}
+                  <time dateTime={item.scheduledAt} suppressHydrationWarning>
+                    {formatConsultationDateTime(item.scheduledAt)}
+                  </time>
                 </p>
               </article>
             ))}

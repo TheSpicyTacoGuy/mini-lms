@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ArrowUpDown,
   CalendarDays,
@@ -89,6 +89,9 @@ export function StudentDashboardClient({
   const [cancelTarget, setCancelTarget] = useState<ConsultationRecord | null>(
     null,
   );
+  // Monotonic counter ignores out-of-order responses when the user switches
+  // months, views, or filters rapidly.
+  const requestSeqRef = useRef(0);
 
   // Counts are global status totals from the API, not scoped to the visible month.
   const counts = data.counts ?? DEFAULT_COUNTS;
@@ -104,6 +107,7 @@ export function StudentDashboardClient({
     year?: number;
     monthIndex?: number;
   }) => {
+    const seq = ++requestSeqRef.current;
     const targetView = next.view ?? viewMode;
     const targetYear = next.year ?? calendarYear;
     const targetMonth = next.monthIndex ?? calendarMonthIndex;
@@ -115,7 +119,7 @@ export function StudentDashboardClient({
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const fresh = await fetchStudentConsultations({
+      let fresh = await fetchStudentConsultations({
         status: next.status,
         sort: next.sort,
         page: next.page,
@@ -124,18 +128,40 @@ export function StudentDashboardClient({
         from: range?.from,
         to: range?.to,
       });
+      if (seq !== requestSeqRef.current) return;
+
+      // If cancelling or completing the last item on page > 1 empties the page,
+      // step back to the last non-empty page automatically.
+      if (
+        targetView === "list" &&
+        fresh.items.length === 0 &&
+        next.page > 1 &&
+        fresh.pagination.total > 0
+      ) {
+        fresh = await fetchStudentConsultations({
+          status: next.status,
+          sort: next.sort,
+          page: fresh.pagination.totalPages,
+          limit: 10,
+        });
+        if (seq !== requestSeqRef.current) return;
+      }
+
       setData(fresh);
       setStatusFilter(next.status);
       setSortOrder(next.sort);
       setPage(fresh.pagination.page);
     } catch (error) {
+      if (seq !== requestSeqRef.current) return;
       setErrorMessage(
         error instanceof ApiClientError
           ? error.message
           : "Unable to refresh consultations.",
       );
     } finally {
-      setIsLoading(false);
+      if (seq === requestSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 
@@ -525,6 +551,12 @@ export function StudentDashboardClient({
           setIsBookOpen(false);
           setBookDefaultDateTime(undefined);
           setStatusMessage("Consultation booked.");
+          // A new booking starts as "scheduled"; leave Completed/Cancelled filters
+          // so the student immediately sees the session they just created.
+          const nextStatus: ListStatusFilter =
+            statusFilter === "completed" || statusFilter === "cancelled"
+              ? "all"
+              : statusFilter;
           const bookedDate = new Date(created.scheduledAt);
           const nextYear = !Number.isNaN(bookedDate.getTime())
             ? bookedDate.getFullYear()
@@ -538,7 +570,7 @@ export function StudentDashboardClient({
             setSelectedDateKey(toLocalDateKey(bookedDate));
           }
           await loadConsultations({
-            status: statusFilter,
+            status: nextStatus,
             sort: sortOrder,
             page: 1,
             year: nextYear,
@@ -554,18 +586,19 @@ export function StudentDashboardClient({
           setRescheduleTarget(null);
           setStatusMessage("Consultation rescheduled.");
           const nextDate = new Date(updated.scheduledAt);
-          const nextYear =
-            !Number.isNaN(nextDate.getTime()) && selectedDateKey
-              ? nextDate.getFullYear()
-              : calendarYear;
-          const nextMonth =
-            !Number.isNaN(nextDate.getTime()) && selectedDateKey
-              ? nextDate.getMonth()
-              : calendarMonthIndex;
-          if (!Number.isNaN(nextDate.getTime()) && selectedDateKey) {
+          const hasValidNextDate = !Number.isNaN(nextDate.getTime());
+          const nextYear = hasValidNextDate
+            ? nextDate.getFullYear()
+            : calendarYear;
+          const nextMonth = hasValidNextDate
+            ? nextDate.getMonth()
+            : calendarMonthIndex;
+          if (hasValidNextDate) {
             setCalendarYear(nextYear);
             setCalendarMonthIndex(nextMonth);
-            setSelectedDateKey(toLocalDateKey(nextDate));
+            if (selectedDateKey) {
+              setSelectedDateKey(toLocalDateKey(nextDate));
+            }
           }
           await loadConsultations({
             status: statusFilter,

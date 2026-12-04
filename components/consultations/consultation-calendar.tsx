@@ -177,6 +177,7 @@ export function ConsultationCalendar({
                     {dayItems.slice(0, 2).map((item) => (
                       <div
                         key={item.id}
+                        suppressHydrationWarning
                         className={cn(
                           "truncate rounded border px-1.5 py-0.5 text-[11px] font-medium leading-tight tabular-nums",
                           CHIP_STYLES[item.status],

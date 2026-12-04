@@ -29,7 +29,8 @@ export function LoginForm({
         password,
       });
       if (error) throw error;
-      window.location.assign("/dashboard");
+      // Route through "/" so admins land on /admin and students on /dashboard.
+      window.location.assign("/");
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "Unable to sign in.");
     } finally {

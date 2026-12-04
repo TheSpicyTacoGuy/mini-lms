@@ -1,6 +1,11 @@
--- Scalability: trigram indexes for admin search and an RLS initplan for the admin check.
+-- Scalability: trigram indexes for admin search, student status-count index,
+-- and an RLS initplan for the admin check.
 
 create extension if not exists pg_trgm with schema extensions;
+
+-- Powers the dashboard's parallel HEAD status-count queries and status-filtered student lists.
+create index if not exists idx_consultations_student_status
+  on public.consultations (student_id, status);
 
 -- The admin search uses ILIKE '%term%' across these three columns. GIN trigram
 -- indexes keep those patterns index-backed as the table grows.

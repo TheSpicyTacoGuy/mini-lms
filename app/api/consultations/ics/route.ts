@@ -3,7 +3,10 @@ import { jsonError } from "@/lib/api/responses";
 import { requireUser } from "@/lib/auth/guards";
 import { buildConsultationsIcs } from "@/lib/consultations/ics";
 import { uuidParamSchema } from "@/lib/consultations/schemas";
-import { listStudentConsultations } from "@/lib/consultations/service";
+import {
+  getStudentConsultationById,
+  listStudentConsultations,
+} from "@/lib/consultations/service";
 
 export async function GET(request: NextRequest) {
   const guard = await requireUser();
@@ -15,40 +18,20 @@ export async function GET(request: NextRequest) {
   if (singleId !== null) {
     const parsedId = uuidParamSchema.safeParse(singleId);
     if (!parsedId.success) {
-      return jsonError(400, "VALIDATION_ERROR", "Invalid consultation ID.");
+      return jsonError(400, "BAD_REQUEST", "Invalid consultation ID.");
     }
 
-    const { data, error } = await guard.auth.supabase
-      .from("consultations")
-      .select(
-        "id, student_id, first_name, last_name, reason, scheduled_at, status, completed_at, cancelled_at, created_at, updated_at",
-      )
-      .eq("id", parsedId.data)
-      .eq("student_id", guard.auth.user.id)
-      .maybeSingle();
+    const result = await getStudentConsultationById(
+      guard.auth.supabase,
+      parsedId.data,
+      guard.auth.user.id,
+    );
 
-    if (error) {
-      return jsonError(500, "INTERNAL_ERROR", "Unable to export consultation.");
-    }
-    if (!data) {
-      return jsonError(404, "NOT_FOUND", "Consultation not found.");
+    if (!result.ok) {
+      return jsonError(result.status, result.code, result.message);
     }
 
-    const ics = buildConsultationsIcs([
-      {
-        id: data.id,
-        studentId: data.student_id,
-        firstName: data.first_name,
-        lastName: data.last_name,
-        reason: data.reason,
-        scheduledAt: data.scheduled_at,
-        status: data.status,
-        completedAt: data.completed_at,
-        cancelledAt: data.cancelled_at,
-        createdAt: data.created_at,
-        updatedAt: data.updated_at,
-      },
-    ]);
+    const ics = buildConsultationsIcs([result.data]);
 
     return new NextResponse(ics, {
       status: 200,

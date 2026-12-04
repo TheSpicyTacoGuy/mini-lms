@@ -5,7 +5,7 @@ import { getAuthContext } from "@/lib/auth/guards";
 async function RootRedirect(): Promise<React.ReactNode> {
   const auth = await getAuthContext();
   if (auth) {
-    redirect("/dashboard");
+    redirect(auth.role === "admin" ? "/admin" : "/dashboard");
   }
   redirect("/auth/login");
 }

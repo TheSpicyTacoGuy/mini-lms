@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { ChevronDown, Laptop, LogOut, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { type AppRole } from "@/types/consultations";
@@ -34,17 +34,16 @@ function getInitials(email: string | null): string {
 
 export function AppHeader({ email, role }: AppHeaderProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const { theme, setTheme } = useTheme();
   const initials = getInitials(email);
 
   const handleSignOut = async () => {
-    // Let the server revoke the session and clear the auth cookies before the
-    // client navigates; a browser signOut can be aborted by the navigation.
+    // Let the server revoke the session and clear the auth cookies before a
+    // full navigation wipes Next.js's client router cache between accounts.
     try {
       await fetch("/auth/signout", { method: "POST" });
     } finally {
-      router.replace("/auth/login");
+      window.location.assign("/auth/login");
     }
   };
 

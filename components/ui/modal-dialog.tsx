@@ -52,6 +52,12 @@ export function ModalDialog({
       ref={dialogRef}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
+      onCancel={(event) => {
+        // Route Escape through the controlled onClose guard so an active
+        // submission cannot leave the native dialog closed while open=true.
+        event.preventDefault();
+        onClose();
+      }}
       onClose={onClose}
       onPointerDown={(event) => {
         pressedOutsideRef.current = isOutsideDialog(event);
